@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webinar Comments and Reactions</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+        }
+        .comments-section {
+            flex: 2;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .reactions-section {
+            flex: 1;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .comment-input {
+            margin-bottom: 20px;
+        }
+        .comment-input input, .comment-input textarea {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .comment-input button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .comment-input button:hover {
+            background: #0056b3;
+        }
+        .comment {
+            border-bottom: 1px solid #eee;
+            padding: 15px 0;
+        }
+        .comment:last-child {
+            border-bottom: none;
+        }
+        .comment-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+        .username {
+            font-weight: bold;
+            color: #333;
+        }
+        .timestamp {
+            color: #999;
+            font-size: 0.9em;
+        }
+        .comment-content {
+            margin: 10px 0;
+            line-height: 1.4;
+        }
+        .comment-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .comment-action {
+            background: #f0f0f0;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .comment-action:hover {
+            background: #e0e0e0;
+        }
+        .reactions-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .reaction-btn {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+            background: #f9f9f9;
+            transition: all 0.2s;
+        }
+        .reaction-btn:hover {
+            background: #f0f0f0;
+        }
+        .reaction-btn.active {
+            background: #007bff;
+            color: white;
+        }
+        .reactions-list {
+            margin-top: 15px;
+        }
+        .reaction-item {
+            display: flex;
+            align-items: center;
+            padding: 5px 0;
+        }
+        .reaction-emoji {
+            font-size: 1.2em;
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Webinar Comments and Reactions</h1>
+    
+    <div class="container">
+        <div class="comments-section">
+            <h2>Comments</h2>
+            
+            <div class="comment-input">
+                <input type="text" id="username" placeholder="Your Name" value="User1">
+                <textarea id="commentContent" placeholder="Add a comment..." rows="3"></textarea>
+                <button id="postCommentBtn">Post Comment</button>
+            </div>
+            
+            <div id="commentsContainer">
+                <!-- Comments will be loaded here -->
+            </div>
+        </div>
+        
+        <div class="reactions-section">
+            <h2>Reactions</h2>
+            <p>React to the webinar:</p>
+            
+            <div class="reactions-container">
+                <button class="reaction-btn" data-reaction="like">👍 Like</button>
+                <button class="reaction-btn" data-reaction="love">❤️ Love</button>
+                <button class="reaction-btn" data-reaction="laugh">😂 Laugh</button>
+                <button class="reaction-btn" data-reaction="wow">😮 Wow</button>
+                <button class="reaction-btn" data-reaction="sad">😢 Sad</button>
+                <button class="reaction-btn" data-reaction="angry">😠 Angry</button>
+            </div>
+            
+            <div class="reactions-list" id="reactionsContainer">
+                <!-- Reactions will be displayed here -->
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        // Initialize Socket.IO connection
+        const socket = io();
+        
+        // Set webinar ID
+        const webinarId = 'webinar-123'; // In a real app, this would come from URL params or similar
+        
+        // Join webinar room
+        socket.emit('join-webinar', webinarId);
+        
+        // DOM elements
+        const commentsContainer = document.getElementById('commentsContainer');
+        const reactionsContainer = document.getElementById('reactionsContainer');
+        const postCommentBtn = document.getElementById('postCommentBtn');
+        const commentContent = document.getElementById('commentContent');
+        const usernameInput = document.getElementById('username');
+        const reactionButtons = document.querySelectorAll('.reaction-btn');
+        
+        // Function to format timestamp
+        function formatTime(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleTimeString();
+        }
+        
+        // Function to render comments
+        function renderComments(comments) {
+            commentsContainer.innerHTML = '';
+            
+            if (comments.length === 0) {
+                commentsContainer.innerHTML = '<p>No comments yet. Be the first to comment!</p>';
+                return;
+            }
+            
+            comments.forEach(comment => {
+                const commentEl = document.createElement('div');
+                commentEl.className = 'comment';
+                
+                commentEl.innerHTML = `
+                    <div class="comment-header">
+                        <span class="username">${comment.username}</span>
+                        <span class="timestamp">${formatTime(comment.timestamp)}</span>
+                    </div>
+                    <div class="comment-content">${comment.content}</div>
+                    <div class="comment-actions">
+                        <button class="comment-action" data-id="${comment._id}" data-type="like">👍 Like (${comment.likes || 0})</button>
+                        <button class="comment-action" data-id="${comment._id}" data-type="dislike">👎 Dislike (${comment.dislikes || 0})</button>
+                        ${comment.userId === usernameInput.value ? `<button class="comment-action delete-btn" data-id="${comment._id}">🗑️ Delete</button>` : ''}
+                    </div>
+                `;
+                
+                commentsContainer.appendChild(commentEl);
+            });
+            
+            // Add event listeners to like/dislike buttons
+            document.querySelectorAll('.comment-action[data-type]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const commentId = btn.getAttribute('data-id');
+                    const reactionType = btn.getAttribute('data-type');
+                    
+                    socket.emit('comment-reaction', {
+                        commentId,
+                        reactionType,
+                        userId: usernameInput.value || 'Anonymous'
+                    });
+                });
+            });
+            
+            // Add event listeners to delete buttons
+            document.querySelectorAll('.comment-action.delete-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const commentId = btn.getAttribute('data-id');
+                    const confirmation = confirm('Are you sure you want to delete this comment?');
+                    
+                    if (confirmation) {
+                        try {
+                            const response = await fetch(`/api/comments/${commentId}`, {
+                                method: 'DELETE',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify({ userId: usernameInput.value })
+                            });
+                            
+                            const result = await response.json();
+                            
+                            if (response.ok) {
+                                // Reload comments to reflect the deletion
+                                fetch(`/api/comments/${webinarId}`)
+                                    .then(response => response.json())
+                                    .then(comments => renderComments(comments));
+                            } else {
+                                alert(result.error || 'Failed to delete comment');
+                            }
+                        } catch (error) {
+                            console.error('Error deleting comment:', error);
+                            alert('Error deleting comment');
+                        }
+                    }
+                });
+            });
+        }
+        
+        // Function to render reactions
+        function renderReactions(reactions) {
+            reactionsContainer.innerHTML = '';
+            
+            if (reactions.length === 0) {
+                reactionsContainer.innerHTML = '<p>No reactions yet.</p>';
+                return;
+            }
+            
+            // Group reactions by type
+            const groupedReactions = {};
+            reactions.forEach(reaction => {
+                if (!groupedReactions[reaction.reactionType]) {
+                    groupedReactions[reaction.reactionType] = 0;
+                }
+                groupedReactions[reaction.reactionType]++;
+            });
+            
+            // Create reaction display elements
+            const reactionEmojis = {
+                'like': '👍',
+                'love': '❤️',
+                'laugh': '😂',
+                'wow': '😮',
+                'sad': '😢',
+                'angry': '😠'
+            };
+            
+            for (const [type, count] of Object.entries(groupedReactions)) {
+                const reactionEl = document.createElement('div');
+                reactionEl.className = 'reaction-item';
+                reactionEl.innerHTML = `
+                    <span class="reaction-emoji">${reactionEmojis[type]}</span>
+                    <span>${type.charAt(0).toUpperCase() + type.slice(1)}: ${count}</span>
+                `;
+                reactionsContainer.appendChild(reactionEl);
+            }
+        }
+        
+        // Load initial comments and reactions
+        fetch(`/api/comments/${webinarId}`)
+            .then(response => response.json())
+            .then(comments => renderComments(comments));
+            
+        fetch(`/api/reactions/${webinarId}`)
+            .then(response => response.json())
+            .then(reactions => renderReactions(reactions));
+        
+        // Post comment button event
+        let isPosting = false; // Flag to prevent duplicate submissions
+        
+        postCommentBtn.addEventListener('click', () => {
+            const content = commentContent.value.trim();
+            const username = usernameInput.value.trim();
+            
+            if (isPosting) return; // Prevent duplicate submissions
+            
+            if (!content) {
+                alert('Please enter a comment');
+                return;
+            }
+            
+            if (!username) {
+                alert('Please enter your name');
+                return;
+            }
+            
+            isPosting = true; // Set flag to prevent duplicate submissions
+            
+            // Emit new comment via socket
+            socket.emit('new-comment', {
+                webinarId,
+                userId: username,
+                username,
+                content
+            });
+            
+            // Clear input
+            commentContent.value = '';
+            
+            // Reset flag after a short delay
+            setTimeout(() => {
+                isPosting = false;
+            }, 1000); // 1 second delay to prevent rapid clicks
+        });
+        
+        // Reaction buttons event
+        reactionButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const reactionType = btn.getAttribute('data-reaction');
+                
+                // Emit new reaction via socket
+                socket.emit('new-reaction', {
+                    webinarId,
+                    userId: usernameInput.value || 'Anonymous',
+                    reactionType
+                });
+            });
+        });
+        
+        // Socket event listeners
+        socket.on('comment-added', (comment) => {
+            // Reload comments to include the new one
+            fetch(`/api/comments/${webinarId}`)
+                .then(response => response.json())
+                .then(comments => renderComments(comments));
+        });
+        
+        socket.on('comment-updated', (updatedComment) => {
+            // Reload comments to reflect the updated reaction counts
+            fetch(`/api/comments/${webinarId}`)
+                .then(response => response.json())
+                .then(comments => renderComments(comments));
+        });
+        
+        socket.on('comment-deleted', (data) => {
+            // Reload comments to reflect the deletion
+            fetch(`/api/comments/${webinarId}`)
+                .then(response => response.json())
+                .then(comments => renderComments(comments));
+        });
+        
+        socket.on('reaction-added', (reaction) => {
+            // Reload reactions to include the new one
+            fetch(`/api/reactions/${webinarId}`)
+                .then(response => response.json())
+                .then(reactions => renderReactions(reactions));
+        });
+        
+        socket.on('error', (error) => {
+            alert(error.message || 'An error occurred');
+        });
+    </script>
+</body>
+</html>
